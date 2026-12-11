@@ -1,0 +1,9 @@
+{
+  "command": "suspend_acceptor",
+  "expected_generation": 1,
+  "payload": {
+    "acceptor": "KD-23",
+    "revision": 1,
+    "reason": "DCK-227 cleaning audit"
+  }
+}
