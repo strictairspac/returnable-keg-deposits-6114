@@ -6,8 +6,10 @@ import socket
 from app.access import authenticate
 from app.errors import BusinessError, Unauthenticated
 from app.jsoncodec import dump
-from app.protocol import dispatch_get, dispatch_post, read_body, target
+from app.protocol import (dispatch_dispatch_get, dispatch_dispatch_post,
+                          dispatch_get, dispatch_post, read_body, target)
 
+DISPATCH_PREFIX = "/v1/dispatch/"
 LOG = logging.getLogger("catalog.http")
 
 
@@ -41,10 +43,18 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 actor = authenticate(self.headers.get("Authorization"), self.tokens)
                 if self.command == "GET":
-                    result = dispatch_get(self.service, actor, path, query)
+                    if path.startswith(DISPATCH_PREFIX):
+                        result = dispatch_dispatch_get(self.service, actor, path, query)
+                    else:
+                        result = dispatch_get(self.service, actor, path, query)
                 else:
-                    result = dispatch_post(self.service, actor, path, read_body(self),
-                                           self.headers.get("Idempotency-Key"))
+                    if path.startswith(DISPATCH_PREFIX):
+                        result = dispatch_dispatch_post(
+                            self.service, actor, path, read_body(self),
+                            self.headers.get("Idempotency-Key"))
+                    else:
+                        result = dispatch_post(self.service, actor, path, read_body(self),
+                                               self.headers.get("Idempotency-Key"))
         except BusinessError as error:
             status = error.status
             result = error.body()

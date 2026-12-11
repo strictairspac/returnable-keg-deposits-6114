@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from app.errors import Unavailable
-from app.schema import SCHEMA, VERSION
+from app.schema import DISPATCH_SCHEMA, SCHEMA, VERSION
 
 
 class Store:
@@ -25,6 +25,9 @@ class Store:
                 raise Unavailable("Database was written by a newer version")
             if version != VERSION:
                 for statement in SCHEMA.split(";"):
+                    if statement.strip():
+                        db.execute(statement)
+                for statement in DISPATCH_SCHEMA.split(";"):
                     if statement.strip():
                         db.execute(statement)
                 db.execute(f"PRAGMA user_version={VERSION}")

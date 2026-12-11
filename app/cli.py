@@ -27,6 +27,27 @@ def stop_server(_signum, _frame):
     raise KeyboardInterrupt
 
 
+def handle_dispatch(service, actor, args):
+    dispatch = service.dispatch
+    sub = args.dispatch_command
+    if sub == "ticket":
+        return dispatch.lookup_ticket(actor, args.ticket_no)
+    if sub == "stats":
+        return dispatch.shift_stats(actor, args.shift)
+    if sub == "dispatch-audit":
+        return dispatch.audit_trail(actor, args.after)
+    body = input_file(args.input)
+    if sub == "inquiry":
+        return dispatch.register_inquiry(actor, body, args.key)
+    if sub == "reject":
+        return dispatch.record_rejection(actor, body, args.key)
+    if sub == "suspend":
+        return dispatch.suspend_terminal(actor, body, args.key)
+    if sub == "reroute":
+        return dispatch.reroute(actor, body, args.key)
+    raise BusinessError("Unknown dispatch command")
+
+
 def command_handler(args, service, actor):
     command = args.command
     if command == "serve":
@@ -52,6 +73,8 @@ def command_handler(args, service, actor):
         return {"events": service.events(actor, args.after)}
     if command == "measurements":
         return service.measurements(actor, args.generation)
+    if command == "dispatch":
+        return handle_dispatch(service, actor, args)
     body = input_file(args.input)
     if command == "search":
         return service.search(actor, body, args.observe)

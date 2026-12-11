@@ -37,6 +37,20 @@ def parser():
     changes.add_argument("--limit", type=int, default=25)
     events = commands.add_parser("audit", help="Read the mutation trail")
     events.add_argument("--after", type=int, default=0)
+
+    dispatch = commands.add_parser("dispatch", help="到柜询问分拨：开单、拒收、停收、改去向、统计")
+    dispatch_sub = dispatch.add_subparsers(dest="dispatch_command", required=True)
+    for name in ("inquiry", "reject", "suspend", "reroute"):
+        writer = dispatch_sub.add_parser(name, help="分拨写动作（幂等，需 --key）")
+        writer.add_argument("input")
+        writer.add_argument("--key", required=True, help="Retry key, unique per actor")
+    ticket = dispatch_sub.add_parser("ticket", help="按原单号同号查询")
+    ticket.add_argument("ticket_no")
+    stats = dispatch_sub.add_parser("stats", help="当班实际到柜询问拒收率")
+    stats.add_argument("--shift", default=None)
+    dispatch_audit = dispatch_sub.add_parser("dispatch-audit", help="Read the dispatch audit trail")
+    dispatch_audit.add_argument("--after", type=int, default=0)
+
     serve = commands.add_parser("serve", help="Start the standard-library HTTP service")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", default=8000, type=int)

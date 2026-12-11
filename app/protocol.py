@@ -70,3 +70,35 @@ def dispatch_post(service, actor, path, payload, key):
     if path.startswith(prefix) and path[len(prefix):] in commands:
         return service.edit(actor, path[len(prefix):], payload, key)
     raise Missing("No such endpoint")
+
+
+# 到柜询问（分拨）域。写动作必须带 Idempotency-Key，由 dispatch_requests 去重。
+DISPATCH_WRITES = {
+    "/v1/dispatch/inquiries": "register_inquiry",
+    "/v1/dispatch/suspensions": "suspend_terminal",
+    "/v1/dispatch/rejections": "record_rejection",
+    "/v1/dispatch/reroutes": "reroute",
+}
+
+
+def dispatch_dispatch_get(service, actor, path, query):
+    dispatch = service.dispatch
+    if path == "/v1/dispatch/tickets":
+        ticket_no = query.get("ticket_no")
+        if not ticket_no:
+            raise BusinessError("ticket_no is required")
+        return dispatch.lookup_ticket(actor, ticket_no)
+    if path == "/v1/dispatch/stats":
+        return dispatch.shift_stats(actor, query.get("shift_id"))
+    if path == "/v1/dispatch/audit":
+        return dispatch.audit_trail(actor, query_integer(query, "after", 0))
+    raise Missing("No such endpoint")
+
+
+def dispatch_dispatch_post(service, actor, path, payload, key):
+    method = DISPATCH_WRITES.get(path)
+    if method is None:
+        raise Missing("No such endpoint")
+    if not key:
+        raise BusinessError("Idempotency-Key is required for dispatch writes")
+    return getattr(service.dispatch, method)(actor, payload, key)

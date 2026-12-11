@@ -20,6 +20,27 @@
 | GET | /v1/audit | after |
 | GET | /v1/measurements | generation |
 
+## 到柜询问分拨（/v1/dispatch）
+
+一张单代表一次到柜询问；同一张单因信号差在多台柜机上重发仍沿用原单号，不另开新单。
+拒收率的分母只数实际到柜询问单，扫码重试只追加 `dispatch_scans` 记录。写动作必须带
+`Idempotency-Key`，同账号同键同内容重放读回首答，不会产生第二张单、第二次拒收或第二条审计。
+
+| 方法 | 路径 | 输入或作用 |
+|---|---|---|
+| POST | /v1/dispatch/inquiries | ticket_no、barrel_serial、terminal_id、可选 shift_id；同号重发只记扫码 |
+| POST | /v1/dispatch/rejections | ticket_no、可选 shift_id；拒收补登，同记录重试不新增拒收 |
+| POST | /v1/dispatch/suspensions | terminal_id、reason、可选 shift_id；停收生效后不再派往该柜机（需 edit） |
+| POST | /v1/dispatch/reroutes | ticket_no、destination、confirmed_by=cabinet/teller；沿用原单号，不另算询问 |
+| GET | /v1/dispatch/tickets | ticket_no；同号查询，答复新去向是否已确认及旧纸单可办事项 paper_can |
+| GET | /v1/dispatch/stats | 可选 shift_id；当班实际到柜询问数、拒收数与拒收率（含停收后分段） |
+| GET | /v1/dispatch/audit | after；分拨写操作审计（需 audit 权限） |
+
+停收后到达的询问被劝离（status=closed、inquiry_counted=false），答复的 guidance 不会再把司机
+导向已停收柜机，而是给出仍有空位的备选回收点。柜机当场确认与柜员核纸单确认的改去向都沿用原单号。
+`stats.after_suspension` 以停收边界划分：停收后零张新单、零次新增拒收；迟到拒收补登在停收前已开的
+旧单上，把整班拒收率从 50% 推到 100%，但不计入停收后分段。
+
 变更请求需指定 Idempotency-Key。同账号使用相同键重放内容会读回原结果。换内容须换键。
 输入错误、未授权、版本冲突分别返回 400、401/403、409。错误响应带 error 和 message。
 

@@ -30,6 +30,24 @@ python3 -m app deltas --limit 4
 正常样例首条结果为 `KD-23`。异常样例结果为空或需澄清。
 可在已配置 pytest 的测试环境中运行 `pytest -q`。
 
+## 到柜询问分拨
+
+一张单代表一次到柜询问，同一桶次日再来是另一张单；同一张单因信号差在多台柜机重发仍沿用原单号，
+不会另开新单。因此当班拒收率的分母只数实际到柜询问单：两张单一张拒收就是 50%，扫码重试不影响分母。
+
+```sh
+python3 -m app --role editor dispatch inquiry inquiry.json --key scan-1   # 开单或同号重发
+python3 -m app --role editor dispatch reject rejection.json --key rej-1   # 拒收/迟到补登（幂等）
+python3 -m app --role editor dispatch suspend suspension.json --key sus-1 # KD-23 停收
+python3 -m app --role editor dispatch reroute reroute.json --key rr-1     # 改去 KD-51，沿用原单号
+python3 -m app --role viewer dispatch ticket T-100                        # 同号查询
+python3 -m app --role viewer dispatch stats                               # 当班拒收率与停收后分段
+```
+
+停收生效后到达的询问被劝离，答复不再指向东码头并给出有空位的备选回收点；柜机确认与柜员核纸单确认的
+改去向都不另算一次询问。8 台柜机同时补发由单写者线程串行提交，扫码耗时第 95 百分位数不超过 120 毫秒。
+
+
 ## 业务流程
 
 - 09:00 拉取回收点能力表。
@@ -71,6 +89,8 @@ app/                  Python 应用入口、命令和 HTTP 服务
   mutations.py        在同一事务内执行领域操作和重新发布
   feedback.py        曝光与反馈登记
   journal.py         幂等回执和审计事件
+  dispatch.py        到柜询问分拨：同号去重、拒收率、停收、改去向（单写者串行）
+  dispatch_domain.py 分拨域状态机、柜机台账与旧纸单可办事项
   domain/            本业务查询、写入规则与演示数据
     contracts.py    项目约定、演示数据和可用操作
     engine.py       在线检索、推荐或答案选择

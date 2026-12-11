@@ -1,4 +1,4 @@
-VERSION = 1
+VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -79,4 +79,61 @@ CREATE TABLE IF NOT EXISTS responses (
 CREATE INDEX IF NOT EXISTS changes_by_document ON changes(document_id, change_no DESC);
 CREATE INDEX IF NOT EXISTS impression_actor ON impressions(actor, generation);
 CREATE INDEX IF NOT EXISTS journal_generation ON journal(generation, event DESC);
+"""
+
+# Version 2 appends the counter-inquiry (dispatch) domain. The tables are
+# independent of the catalog/release tables above and use their own idempotency
+# key space so that retried scans never create a new inquiry.
+DISPATCH_SCHEMA = """
+CREATE TABLE IF NOT EXISTS dispatch_tickets (
+    ticket_no TEXT PRIMARY KEY,
+    barrel_serial TEXT NOT NULL,
+    terminal_id TEXT NOT NULL,
+    district TEXT NOT NULL,
+    shift_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    rejected INTEGER NOT NULL DEFAULT 0 CHECK(rejected IN (0,1)),
+    destination TEXT,
+    destination_confirmed_by TEXT,
+    phase TEXT NOT NULL DEFAULT 'before' CHECK(phase IN ('before','after')),
+    created_seq INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS dispatch_scans (
+    scan_no INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_no TEXT NOT NULL REFERENCES dispatch_tickets(ticket_no),
+    terminal_id TEXT NOT NULL,
+    attempt INTEGER NOT NULL CHECK(attempt > 0),
+    outcome TEXT NOT NULL,
+    phase TEXT NOT NULL DEFAULT 'before' CHECK(phase IN ('before','after')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE (ticket_no, terminal_id, attempt)
+);
+CREATE TABLE IF NOT EXISTS dispatch_suspensions (
+    terminal_id TEXT NOT NULL,
+    shift_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    suspended_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    PRIMARY KEY (terminal_id, shift_id)
+);
+CREATE TABLE IF NOT EXISTS dispatch_requests (
+    actor TEXT NOT NULL,
+    key TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    response TEXT NOT NULL,
+    PRIMARY KEY (actor, key)
+);
+CREATE TABLE IF NOT EXISTS dispatch_audit (
+    event_no INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    ticket_no TEXT,
+    details TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS dispatch_scans_ticket ON dispatch_scans(ticket_no, scan_no);
+CREATE INDEX IF NOT EXISTS dispatch_tickets_shift ON dispatch_tickets(shift_id);
+CREATE INDEX IF NOT EXISTS dispatch_audit_ticket ON dispatch_audit(ticket_no, event_no);
 """
